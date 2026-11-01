@@ -646,7 +646,10 @@ class VectorLabelerApp:
 
                 # Save as JPEG
                 img = Image.fromarray(frame_rgb)
-                img.save(temp_dir / f'{i:05d}.jpg')
+                # Maximum quality: at PIL's default (75) the 8x8 JPEG blocks blur thin,
+                # faint neurites before SAM 2 sees them -- measured 2026-11-01 on the
+                # released model's held-out recordings: IoU 0.772 -> 0.805 (lossless 0.805).
+                img.save(temp_dir / f'{i:05d}.jpg', quality=100, subsampling=0)
 
             # Load SAM2 model (cached, with optional LoRA). If the fine-tuned
             # load fails, surface the reason to the user and fall back to base —
