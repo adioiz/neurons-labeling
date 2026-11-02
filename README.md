@@ -11,7 +11,7 @@ ordinary use of the tool produces training data without a separate annotation
 effort.
 
 **Model weights ship with this repository** —
-`checkpoints-16-frames/lora_weights.pt` (22 MB). These are the 5.56 M parameters
+`checkpoints/lora_weights.pt` (22 MB). These are the 5.56 M parameters
 NeuroVestigo trains (LoRA adapters plus the fine-tuned prompt encoder, memory
 encoder and decoder heads), not a full SAM 2 checkpoint: they are applied on top
 of the public SAM 2.1 Hiera-tiny weights, which are downloaded separately and
@@ -66,11 +66,10 @@ The GUI resolves the LoRA checkpoint by checking these locations in order:
 
 1. `$SAM2_LORA_WEIGHTS` (environment variable, if set)
 2. `../NeuroVestigo/checkpoints/lora_weights.pt` (sibling training repo — where training writes, so this is the most recent run)
-3. `checkpoints/lora_weights.pt`
-4. **`checkpoints-16-frames/lora_weights.pt` (bundled here)**
-5. the same two paths under `checkpoints-new/` (legacy layout)
+3. **`checkpoints/lora_weights.pt` (bundled here)**
+4. the same two paths under `checkpoints-new/` (legacy layout)
 
-`checkpoints-16-frames/` holds the released NeuroVestigo model: run 1 of the
+`checkpoints/` holds the released NeuroVestigo model: run 1 of the
 paper's three-split evaluation, at its topology tie-break checkpoint (epoch 110
 of 110; validation IoU 0.8364, Betti-0 error 0.605). The recipe is the paper's:
 16-frame training clips, `topology_resolution` 512, loss weights focal 3.0 /
@@ -125,7 +124,7 @@ neurons-labeling/
 ├── requirements.txt
 ├── labeled_masks/           # Your labeled mask TIFFs (source of truth)
 ├── labeled_coordinates/     # Exported CSV coordinates
-├── checkpoints-16-frames/   # NeuroVestigo weights (bundled fallback)
+├── checkpoints/            # NeuroVestigo weights (bundled fallback)
 │   ├── lora_weights.pt      #   LoRA adapters, 22 MB
 │   └── training_config.json #   the exact config that produced them
 │                            # ../NeuroVestigo/checkpoints/ takes priority

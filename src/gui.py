@@ -24,9 +24,9 @@ except ImportError:
 # Override with the SAM2_LORA_WEIGHTS environment variable.
 #
 # checkpoints/ is where training writes, so the sibling NeuroVestigo checkout
-# holds the most recent run and is tried first. checkpoints-16-frames/ holds
-# the released model (run 1 of the paper's three-split evaluation, topology
-# checkpoint); it is BUNDLED in this repo, so the tool still runs a real trained
+# holds the most recent run and is tried first. This repo's own checkpoints/
+# holds the released model (run 1 of the paper's three-split evaluation,
+# topology checkpoint); it is BUNDLED, so the tool still runs a real trained
 # model when NeuroVestigo is absent.
 # The legacy checkpoints-new/ names are kept last so older setups still resolve.
 #
@@ -39,8 +39,6 @@ _TRAIN_REPO = "NeuroVestigo"
 LORA_PATH_CANDIDATES = [
     _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints" / "lora_weights.pt",
     _REPO_ROOT / "checkpoints" / "lora_weights.pt",
-    _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints-16-frames" / "lora_weights.pt",
-    _REPO_ROOT / "checkpoints-16-frames" / "lora_weights.pt",
     _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints-new" / "lora_weights.pt",
     _REPO_ROOT / "checkpoints-new" / "lora_weights.pt",
 ]
