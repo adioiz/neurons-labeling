@@ -20,13 +20,10 @@ remain under their own license.
 ## Workflow
 
 1. **Load** your neuron TIFF video
-2. **Click** the soma and each neurite on frame 0 ("Clicks: neuron" layer), then
-   "SAM2: Segment first frame (from clicks)". Add clicks and repeat, using
-   "Clicks: NOT neuron" for anything wrongly included
-3. **Fix** the frame-0 mask with the brush/eraser (or paint it all by hand)
-4. **Choose** the model (NeuroVestigo or SAM 2) and click "Run" to segment the video
-5. **Review/Edit** any frame with brush/eraser
-6. **Save** with "Masks → Coordinates (ALL pixels)" button
+2. **Paint** mask on frame 0 using the Labels layer (brush tool)
+3. **Choose** the model (NeuroVestigo or SAM 2) and click "Run" to segment the video
+4. **Review/Edit** any frame with brush/eraser
+5. **Save** with "Masks → Coordinates (ALL pixels)" button
 
 ## Installation
 
@@ -53,7 +50,6 @@ python main.py
 
 | Button | Description |
 |--------|-------------|
-| **SAM2: Segment first frame (from clicks)** | Drafts the frame-0 mask from your clicks, with base SAM 2 |
 | **Model** | NeuroVestigo (fine-tuned, the default) or SAM 2 (as released by Meta) |
 | **Run** | Propagates your mask to the rest of the video with the chosen model |
 | **Masks → Coordinates (ALL pixels)** | Save masks as CSV coordinate table |
