@@ -24,7 +24,7 @@ remain under their own license.
    "SAM2: Segment first frame (from clicks)". Add clicks and repeat, using
    "Clicks: NOT neuron" for anything wrongly included
 3. **Fix** the frame-0 mask with the brush/eraser (or paint it all by hand)
-4. **Click** the "SAM2: Propagate labels" button to run NeuroVestigo
+4. **Choose** the model (NeuroVestigo or SAM 2) and click "Run" to segment the video
 5. **Review/Edit** any frame with brush/eraser
 6. **Save** with "Masks → Coordinates (ALL pixels)" button
 
@@ -54,17 +54,17 @@ python main.py
 | Button | Description |
 |--------|-------------|
 | **SAM2: Segment first frame (from clicks)** | Drafts the frame-0 mask from your clicks, with base SAM 2 |
-| **SAM2: Propagate labels** | Propagates your painted mask to all frames |
-| **Use fine-tuned model** | Checkbox to use LoRA fine-tuned weights (if available) |
+| **Model** | NeuroVestigo (fine-tuned, the default) or SAM 2 (as released by Meta) |
+| **Run** | Propagates your mask to the rest of the video with the chosen model |
 | **Masks → Coordinates (ALL pixels)** | Save masks as CSV coordinate table |
 | **Carry forward labels** | Copy mask from previous frame |
 | **Clear labels (current frame)** | Erase current frame mask |
 | **Save labels stack** | Save as TIFF mask file |
 
-## Using Fine-Tuned Models
+## Choosing the Model
 
-Nothing to install or download — tick **"Use fine-tuned model"** in the GUI and
-click "SAM2: Propagate labels". The weights are in this repository.
+Nothing to install or download — choose **NeuroVestigo** in the GUI and
+click "Run". The weights are in this repository.
 
 The GUI resolves the LoRA checkpoint by checking these locations in order:
 
@@ -86,12 +86,12 @@ configuration that produced them.
 To run a different checkpoint, such as a newer training run, set
 `SAM2_LORA_WEIGHTS` to its path.
 
-Leaving the checkbox unticked runs base SAM 2 instead, which is how the
+Choosing **SAM 2** runs the base model instead, which is how the
 zero-shot baseline in the paper is reproduced.
 
 If the fine-tuned checkpoint can't be found or loaded, the GUI shows a
 warning explaining why and falls back to the base SAM 2 model. The
-"SAM2 complete!" message reports which model was actually used, so a
+"Done!" message reports which model was actually used, so a
 silent fallback is no longer possible.
 
 To override the lookup explicitly:

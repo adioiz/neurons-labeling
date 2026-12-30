@@ -34,6 +34,11 @@ except ImportError:
 # anyone else; keep it that way. Use SAM2_LORA_WEIGHTS for an out-of-tree
 # checkpoint, which also overrides this ordering.
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Models offered for segmenting the video
+NEUROVESTIGO = "NeuroVestigo"
+BASE_SAM2 = "SAM 2"
+
 _TRAIN_REPO = "NeuroVestigo"
 LORA_PATH_CANDIDATES = [
     _REPO_ROOT / "checkpoints" / "lora_weights.pt",
@@ -296,7 +301,7 @@ class VectorLabelerApp:
             1. Select "Clicks: neuron", click the soma and along each neurite
             2. Select "Clicks: NOT neuron", click anything wrongly included
             3. Click this button; add clicks and repeat until it is close
-            4. Fix the rest with the brush/eraser, then "SAM2: Propagate labels"
+            4. Fix the rest with the brush/eraser, then choose the model and "Run"
             """
             if not SAM2_AVAILABLE:
                 warn("SAM2 not installed! See the README for installation.")
@@ -339,23 +344,23 @@ class VectorLabelerApp:
                 "clicks. Add clicks and repeat, or fix it with the brush.")
 
         @magicgui(
-            call_button="SAM2: Propagate labels",
+            call_button="Run",
             layout="vertical",
-            label_id={"label": "Label ID (0=all non-zero)", "value": 0, "min": 0, "max": 255},
+            model={"label": "Model", "choices": [NEUROVESTIGO, BASE_SAM2]},
+            label_id={"label": "Label ID (0=all)", "value": 0, "min": 0, "max": 255},
             from_current={"label": "From current frame", "value": False},
-            use_finetuned={"label": "Use fine-tuned model", "value": True},
         )
-        def sam2_propagate(label_id: int = 0, from_current: bool = False, use_finetuned: bool = True):
+        def sam2_propagate(model: str = NEUROVESTIGO, label_id: int = 0, from_current: bool = False):
             """
-            Use SAM2 to propagate mask(s) forward through video.
+            Propagate mask(s) forward through the video with the chosen model.
 
             Steps:
             1. Paint your mask(s) on the source frame using the Labels layer
             2. (Optional) Check "From current frame" to start from current frame instead of frame 0
             3. Set label_id to 0 to propagate ALL labels, or specify a single label ID
-            4. Toggle "Use fine-tuned model" to use LoRA fine-tuned weights (if available)
-            5. Click this button
-            6. SAM2 propagates forward to remaining frames
+            4. Choose the model: NeuroVestigo (fine-tuned) or SAM 2 (as released by Meta)
+            5. Click "Run"
+            6. The model propagates forward to the remaining frames
             7. Review/edit with brush/eraser
             8. Save with "Masks → Coordinates"
             """
@@ -398,8 +403,8 @@ class VectorLabelerApp:
                 label_ids = [label_id]
                 label_str = f"label {label_id}"
 
-            requested_str = "fine-tuned" if use_finetuned else "base"
-            info(f"Starting SAM2 propagation ({requested_str})...\n"
+            use_finetuned = model == NEUROVESTIGO
+            info(f"Starting {model}...\n"
                 f"Source frame: {start_frame}\n"
                 f"Propagating: {label_str}\n"
                 f"This may take a moment...")
@@ -419,8 +424,8 @@ class VectorLabelerApp:
                 frames_with_mask = np.sum(output_masks.max(axis=(1, 2)) > 0)
                 total_frames = output_masks.shape[0]
 
-                actual_str = "fine-tuned" if actually_finetuned else "base"
-                info(f"SAM2 complete! (model used: {actual_str})\n"
+                actual_str = NEUROVESTIGO if actually_finetuned else BASE_SAM2
+                info(f"Done! (model used: {actual_str})\n"
                     f"Propagated from frame {start_frame} forward\n"
                     f"Labels: {label_str}\n"
                     f"Frames with mask: {frames_with_mask}/{total_frames}\n\n"
@@ -441,8 +446,10 @@ class VectorLabelerApp:
         self.viewer.window.add_dock_widget(save_labels, area="right")
         self.viewer.window.add_dock_widget(masks_to_coordinates_all, area="right")
         self.viewer.window.add_dock_widget(load_labels_from_file, area="right")
-        self.viewer.window.add_dock_widget(segment_first_frame, area="right")
-        self.viewer.window.add_dock_widget(sam2_propagate, area="right")
+        self.viewer.window.add_dock_widget(
+            segment_first_frame, area="right", name="1. Segment first frame")
+        self.viewer.window.add_dock_widget(
+            sam2_propagate, area="right", name="2. Segment the video")
 
         self._masks_to_coordinates_all = masks_to_coordinates_all
         self._sam2_propagate = sam2_propagate
@@ -765,7 +772,7 @@ class VectorLabelerApp:
                     import traceback
                     traceback.print_exc()
                     warn(
-                        "Failed to load fine-tuned model — falling back to base SAM 2.\n\n"
+                        "Failed to load NeuroVestigo — falling back to SAM 2.\n\n"
                         f"Reason: {e}"
                     )
                     predictor = self._load_sam2_predictor(
