@@ -20,10 +20,13 @@ remain under their own license.
 ## Workflow
 
 1. **Load** your neuron TIFF video
-2. **Paint** mask on frame 0 using the Labels layer (brush tool)
-3. **Click** "SAM2: Propagate from frame 0" button
-4. **Review/Edit** any frame with brush/eraser
-5. **Save** with "Masks → Coordinates (ALL pixels)" button
+2. **Click** the soma and each neurite on frame 0 ("Clicks: neuron" layer), then
+   "SAM2: Segment first frame (from clicks)". Add clicks and repeat, using
+   "Clicks: NOT neuron" for anything wrongly included
+3. **Fix** the frame-0 mask with the brush/eraser (or paint it all by hand)
+4. **Click** the "SAM2: Propagate labels" button to run NeuroVestigo
+5. **Review/Edit** any frame with brush/eraser
+6. **Save** with "Masks → Coordinates (ALL pixels)" button
 
 ## Installation
 
@@ -50,7 +53,8 @@ python main.py
 
 | Button | Description |
 |--------|-------------|
-| **SAM2: Propagate from frame 0** | Propagates your painted mask to all frames |
+| **SAM2: Segment first frame (from clicks)** | Drafts the frame-0 mask from your clicks, with base SAM 2 |
+| **SAM2: Propagate labels** | Propagates your painted mask to all frames |
 | **Use fine-tuned model** | Checkbox to use LoRA fine-tuned weights (if available) |
 | **Masks → Coordinates (ALL pixels)** | Save masks as CSV coordinate table |
 | **Carry forward labels** | Copy mask from previous frame |
@@ -65,8 +69,8 @@ click "SAM2: Propagate labels". The weights are in this repository.
 The GUI resolves the LoRA checkpoint by checking these locations in order:
 
 1. `$SAM2_LORA_WEIGHTS` (environment variable, if set)
-2. `../NeuroVestigo/checkpoints/lora_weights.pt` (sibling training repo — where training writes, so this is the most recent run)
-3. **`checkpoints/lora_weights.pt` (bundled here)**
+2. **`checkpoints/lora_weights.pt` (bundled here)**
+3. `../NeuroVestigo/checkpoints/lora_weights.pt` (sibling training repo, a fallback)
 4. the same two paths under `checkpoints-new/` (legacy layout)
 
 `checkpoints/` holds the released NeuroVestigo model: run 1 of the
@@ -79,9 +83,8 @@ and A12_C1_100k_2.
 `training_config.json` sits beside the weights and records the exact
 configuration that produced them.
 
-If you have NeuroVestigo checked out alongside this repo, entry 2 wins and you
-get whatever that checkout's `checkpoints/` holds (training writes there; it is
-not in git). Set `SAM2_LORA_WEIGHTS` to pin a specific checkpoint instead.
+To run a different checkpoint, such as a newer training run, set
+`SAM2_LORA_WEIGHTS` to its path.
 
 Leaving the checkbox unticked runs base SAM 2 instead, which is how the
 zero-shot baseline in the paper is reproduced.

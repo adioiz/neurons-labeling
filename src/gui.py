@@ -9,7 +9,7 @@ from tifffile import imread, imwrite
 import napari
 from magicgui import magicgui
 
-from .utils import current_frame, info, warn
+from .utils import confirm, current_frame, info, warn
 from .io import save_contours
 
 # Check if SAM2 is available
@@ -23,11 +23,10 @@ except ImportError:
 # Candidate locations for fine-tuned LoRA weights, tried in order.
 # Override with the SAM2_LORA_WEIGHTS environment variable.
 #
-# checkpoints/ is where training writes, so the sibling NeuroVestigo checkout
-# holds the most recent run and is tried first. This repo's own checkpoints/
-# holds the released model (run 1 of the paper's three-split evaluation,
-# topology checkpoint); it is BUNDLED, so the tool still runs a real trained
-# model when NeuroVestigo is absent.
+# This repo's own checkpoints/ comes first: it is BUNDLED and holds the released
+# model (run 1 of the paper's three-split evaluation, topology checkpoint). The
+# sibling NeuroVestigo checkout's checkpoints/ is where training writes, so it
+# may hold any older or unfinished run and is only a fallback.
 # The legacy checkpoints-new/ names are kept last so older setups still resolve.
 #
 # Every entry is relative to this file. The absolute path that used to head the
@@ -37,8 +36,8 @@ except ImportError:
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _TRAIN_REPO = "NeuroVestigo"
 LORA_PATH_CANDIDATES = [
-    _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints" / "lora_weights.pt",
     _REPO_ROOT / "checkpoints" / "lora_weights.pt",
+    _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints" / "lora_weights.pt",
     _REPO_ROOT.parent / _TRAIN_REPO / "checkpoints-new" / "lora_weights.pt",
     _REPO_ROOT / "checkpoints-new" / "lora_weights.pt",
 ]
@@ -85,6 +84,10 @@ class VectorLabelerApp:
         self._sam2_predictor = None
         self._sam2_is_finetuned = None  # Track which variant is loaded
 
+        # Base SAM2 for segmenting frame 0 from clicks
+        self._sam2_click_predictor = None
+        self._last_click_mask = None  # tells a clicked mask from a hand-edited one
+
         # SAM2 propagation history: list of dicts, one per run, persisted for
         # the lifetime of this VectorLabelerApp so a base run and a fine-tuned
         # run done one after the other can be compared side-by-side.
@@ -107,6 +110,15 @@ class VectorLabelerApp:
         # Labels layer for brush-based masks
         self.labels_data = np.zeros_like(self.imgs, dtype=np.int32)
         self.labels_layer = self.viewer.add_labels(self.labels_data, name="Labels")
+
+        # Click layers for segmenting frame 0; selecting one is enough to click
+        self.neuron_clicks = self.viewer.add_points(
+            np.empty((0, 3)), name="Clicks: neuron", size=5, face_color="lime")
+        self.background_clicks = self.viewer.add_points(
+            np.empty((0, 3)), name="Clicks: NOT neuron", size=5, face_color="red")
+        self.neuron_clicks.mode = "add"
+        self.background_clicks.mode = "add"
+        self.viewer.layers.selection.active = self.neuron_clicks
 
         # Panels & hotkeys
         self._build_panels()
@@ -273,6 +285,60 @@ class VectorLabelerApp:
             info(f"Loaded labels from {p.name} into active 'Labels' layer.")
 
         @magicgui(
+            call_button="SAM2: Segment first frame (from clicks)",
+            layout="vertical",
+            label_id={"label": "Label ID", "value": 1, "min": 1, "max": 255},
+        )
+        def segment_first_frame(label_id: int = 1):
+            """
+            Segment frame 0 with base SAM2 from the clicks placed on it.
+
+            1. Select "Clicks: neuron", click the soma and along each neurite
+            2. Select "Clicks: NOT neuron", click anything wrongly included
+            3. Click this button; add clicks and repeat until it is close
+            4. Fix the rest with the brush/eraser, then "SAM2: Propagate labels"
+            """
+            if not SAM2_AVAILABLE:
+                warn("SAM2 not installed! See the README for installation.")
+                return
+            neuron = self._clicks_on_first_frame(self.neuron_clicks)
+            background = self._clicks_on_first_frame(self.background_clicks)
+            if len(neuron) == 0:
+                warn('No clicks on frame 0.\n\nSelect the "Clicks: neuron" layer, '
+                     "go to frame 0 and click the soma and each neurite.")
+                return
+
+            data = np.asarray(self.labels_layer.data)
+            existing = data[0] == label_id
+            is_ours = self._last_click_mask is not None and np.array_equal(
+                existing, self._last_click_mask)
+            if existing.any() and not is_ours and not confirm(
+                    f"Frame 0 already has a mask with label {label_id} that was "
+                    "painted, edited or loaded.\n\nReplace it?"):
+                return
+
+            try:
+                mask = self._segment_from_clicks(neuron, background)
+            except Exception as e:
+                warn(f"SAM2 error: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                return
+
+            new_data = data.copy()
+            new_data[0][existing] = 0
+            mask &= new_data[0] == 0  # never paint over another label
+            new_data[0][mask] = label_id
+            self._last_click_mask = mask
+            self.labels_layer.data = new_data
+            self.labels_data = new_data
+            self.labels_layer.selected_label = label_id
+            self.viewer.dims.current_step = (0,) + self.viewer.dims.current_step[1:]
+            self.viewer.status = (
+                f"Frame 0: {int(mask.sum())} pixels from {len(neuron)}+{len(background)} "
+                "clicks. Add clicks and repeat, or fix it with the brush.")
+
+        @magicgui(
             call_button="SAM2: Propagate labels",
             layout="vertical",
             label_id={"label": "Label ID (0=all non-zero)", "value": 0, "min": 0, "max": 255},
@@ -375,10 +441,12 @@ class VectorLabelerApp:
         self.viewer.window.add_dock_widget(save_labels, area="right")
         self.viewer.window.add_dock_widget(masks_to_coordinates_all, area="right")
         self.viewer.window.add_dock_widget(load_labels_from_file, area="right")
+        self.viewer.window.add_dock_widget(segment_first_frame, area="right")
         self.viewer.window.add_dock_widget(sam2_propagate, area="right")
 
         self._masks_to_coordinates_all = masks_to_coordinates_all
         self._sam2_propagate = sam2_propagate
+        self._segment_first_frame = segment_first_frame
 
         # Keep references for hotkeys
         self._carry_forward = carry_forward
@@ -406,6 +474,53 @@ class VectorLabelerApp:
             v.dims.current_step = (max(f - 1, 0),) + v.dims.current_step[1:]
 
     # ---------- SAM2 Implementation ----------
+
+    def _frame_rgb(self, i: int) -> np.ndarray:
+        """Frame i as SAM2 sees it: stretched to 0-255, gray copied to RGB."""
+        frame = self.imgs[i].copy().astype(np.float32)
+        frame_min, frame_max = frame.min(), frame.max()
+        if frame_max > frame_min:
+            frame = (frame - frame_min) / (frame_max - frame_min) * 255
+        frame = frame.astype(np.uint8)
+        return np.stack([frame, frame, frame], axis=-1)
+
+    @staticmethod
+    def _clicks_on_first_frame(layer) -> np.ndarray:
+        """(N, 2) array of (x, y) for the layer's points on frame 0."""
+        points = np.asarray(layer.data, dtype=float).reshape(-1, 3)
+        return points[np.round(points[:, 0]) == 0][:, [2, 1]]
+
+    def _segment_from_clicks(self, neuron: np.ndarray, background: np.ndarray) -> np.ndarray:
+        """
+        Boolean mask of frame 0 from (x, y) clicks, with BASE SAM2.
+
+        Not the fine-tuned model: that one is trained to start from a finished
+        mask. With 10 simulated clicks on the first frames of the 12 held-out
+        recordings, this reaches IoU 0.77; the fine-tuned model reached 0.52.
+        Clicks are added one at a time, each refining the mask so far.
+        """
+        import torch
+        from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+        if self._sam2_click_predictor is None:
+            device = ("cuda" if torch.cuda.is_available()
+                      else "mps" if torch.backends.mps.is_available() else "cpu")
+            print(f"SAM2: Loading base model (tiny) for clicks on {device}...")
+            predictor = SAM2ImagePredictor.from_pretrained(
+                "facebook/sam2.1-hiera-tiny", device=device)
+            predictor.set_image(self._frame_rgb(0))
+            self._sam2_click_predictor = predictor
+
+        points = np.concatenate([neuron, background])
+        labels = np.array([1] * len(neuron) + [0] * len(background))
+        low_res = None
+        for k in range(1, len(points) + 1):
+            masks, scores, logits = self._sam2_click_predictor.predict(
+                points[:k], labels[:k], mask_input=low_res,
+                multimask_output=(k == 1))  # one click is ambiguous: keep the best of 3
+            best = int(np.argmax(scores))
+            low_res = logits[best:best + 1]
+        return masks[best] > 0
 
     def _print_sam2_session_comparison(self):
         """
@@ -631,19 +746,8 @@ class VectorLabelerApp:
             print(f"SAM2: Saving {T} frames...")
 
             for i in range(T):
-                frame = self.imgs[i].copy().astype(np.float32)
-
-                # Normalize to 0-255
-                frame_min, frame_max = frame.min(), frame.max()
-                if frame_max > frame_min:
-                    frame = (frame - frame_min) / (frame_max - frame_min) * 255
-                frame = frame.astype(np.uint8)
-
-                # Convert grayscale to RGB
-                frame_rgb = np.stack([frame, frame, frame], axis=-1)
-
                 # Save as JPEG
-                img = Image.fromarray(frame_rgb)
+                img = Image.fromarray(self._frame_rgb(i))
                 # Maximum quality: at PIL's default (75) the 8x8 JPEG blocks blur thin,
                 # faint neurites before SAM 2 sees them -- measured 2026-11-01 on the
                 # released model's held-out recordings: IoU 0.772 -> 0.805 (lossless 0.805).
